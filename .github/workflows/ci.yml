@@ -1,0 +1,38 @@
+name: Verify Lean 4.36.0 & Python Certificates
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  lean4-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan and Lean 4.36.0
+        run: |
+          curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+      - name: Compile QuantumSubRiemannianCollapse.lean and audit axioms
+        run: |
+          cd lean
+          lean --version
+          lean -DwarningAsError=true -o QuantumSubRiemannianCollapse.olean QuantumSubRiemannianCollapse.lean
+          LEAN_PATH=. lean -DwarningAsError=true AuditAxioms.lean | tee axioms.log
+          ! grep -E "sorryAx|ofReduceBool|trustCompiler" axioms.log
+
+  python-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install SymPy, NumPy, SciPy, mpmath
+        run: pip install sympy numpy scipy mpmath
+      - name: Run AST-audited zero-float SymPy verifier
+        run: python python/verify_zero_float.py
+      - name: Run 80-digit Carlen-Maas Daleckii-Krein cross-audit
+        run: python python/verify_cm_direct_m2.py
