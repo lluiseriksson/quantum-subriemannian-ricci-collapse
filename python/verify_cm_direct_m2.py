@@ -211,9 +211,10 @@ def verify_unitary_entropy_gradient_flow():
         ev_t = np.linalg.eigvalsh(rt)
         return float(np.sum(ev_t * np.log(ev_t)) / 3.0)
 
-    h = 1e-6
-    d1 = (D_ent(h) - D_ent(-h)) / (2.0 * h)
-    d2 = (D_ent(h) - 2.0 * D_ent(0.0) + D_ent(-h)) / (h * h)
+    h1 = 1e-5
+    h2 = 1e-4
+    d1 = (D_ent(h1) - D_ent(-h1)) / (2.0 * h1)
+    d2 = (D_ent(h2) - 2.0 * D_ent(0.0) + D_ent(-h2)) / (h2 * h2)
 
     ev, V = eigh(rho)
     Psi = V @ np.diag(np.log(ev)) @ V.conj().T
