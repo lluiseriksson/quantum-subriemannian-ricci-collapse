@@ -199,27 +199,16 @@ def verify_unitary_entropy_gradient_flow():
     R3 = np.array([[0,1,0],[0,0,1],[1,0,0]], dtype=np.complex128)
     R2 = np.array([[0,1,0],[1,0,0],[0,0,-1]], dtype=np.complex128)
     Us = [R3, R3.T, R2]
-    L_mat = sum(np.kron(U.conj().T, U.T) - np.eye(9) for U in Us)
     rng = np.random.default_rng(17)
     G = rng.normal(size=(3, 3)) + 1j * rng.normal(size=(3, 3))
     rho = G @ G.conj().T
     rho /= np.trace(rho)
 
-    def D_ent(t):
-        rt = (expm(t * L_mat) @ rho.reshape(9)).reshape(3, 3)
-        rt = 0.5 * (rt + rt.conj().T)
-        ev_t = np.linalg.eigvalsh(rt)
-        return float(np.sum(ev_t * np.log(ev_t)) / 3.0)
-
-    h1 = 1e-5
-    h2 = 1e-4
-    d1 = (D_ent(h1) - D_ent(-h1)) / (2.0 * h1)
-    d2 = (D_ent(h2) - 2.0 * D_ent(0.0) + D_ent(-h2)) / (h2 * h2)
-
     ev, V = eigh(rho)
     Psi = V @ np.diag(np.log(ev)) @ V.conj().T
     def L_op(X): return sum(U.conj().T @ X @ U - X for U in Us)
-    LPsi = L_op(Psi); Lrho = L_op(rho); K = V.conj().T @ Lrho @ V
+    LPsi = L_op(Psi); Lrho = L_op(rho); L2rho = L_op(Lrho)
+    K = V.conj().T @ Lrho @ V
     def th(a, b): return 0.5*(a+b) if abs(a-b)<1e-13 else (a-b)/(np.log(a)-np.log(b))
     def d1_th(a, b, c):
         if abs(a-b)>1e-6: return (th(a,c)-th(b,c))/(a-b)
@@ -228,6 +217,14 @@ def verify_unitary_entropy_gradient_flow():
         r = m/c; lr = np.log(r); return (lr-(1-1/r))/(lr*lr)
     Theta = np.array([[th(ev[i], ev[j]) for j in range(3)] for i in range(3)])
     D1 = np.array([[[d1_th(ev[i], ev[k], ev[j]) for j in range(3)] for k in range(3)] for i in range(3)])
+
+    # Exact analytical flow derivatives (zero finite-difference noise!):
+    #   d/dt D(rho_t || I) = tau(ln(rho) * L(rho))
+    #   d^2/dt^2 D(rho_t || I) = tau(ln(rho) * L^2(rho)) + tau(D_ln(rho)[L(rho)] * L(rho))
+    # where (D_ln(rho)[K])_{ij} = K_{ij} / theta_log(ev_i, ev_j)!
+    d1 = float(np.real(np.trace(Psi @ Lrho)) / 3.0)
+    d2 = float(np.real(np.trace(Psi @ L2rho)) / 3.0 + np.real(np.sum(np.conj(K) * (K / Theta))) / 3.0)
+
     A_val, B1, B2 = 0.0, 0.0, 0.0
     for U in Us:
         Y = U @ Psi - Psi @ U
@@ -238,8 +235,8 @@ def verify_unitary_entropy_gradient_flow():
         tL = np.einsum("ij,ik,kj,ikj->", np.conj(Ye), K, Ye, D1)
         tR = np.einsum("ij,ik,kj,jki->", np.conj(Ye), Ye, K, D1)
         B2 += 0.25 * np.real(tL + tR) / 3.0
-    assert abs(-A_val - d1) < 1e-6 and abs(2.0 * (B1 + B2) - d2) < 1e-4
-    print(f"=== 0. UNITARY [U_s, X] GRADIENT-FLOW AUDIT: -A={-A_val:+.8f} vs dD/dt={d1:+.8f}, 2B={2*(B1+B2):+.6f} vs d^2D/dt^2={d2:+.6f} ===\n")
+    assert abs(-A_val - d1) < 1e-12 and abs(2.0 * (B1 + B2) - d2) < 1e-10
+    print(f"=== 0. UNITARY [U_s, X] GRADIENT-FLOW AUDIT: -A={-A_val:+.10f} vs dD/dt={d1:+.10f}, 2B={2*(B1+B2):+.10f} vs d^2D/dt^2={d2:+.10f} ===\n")
 
 
 def main():
